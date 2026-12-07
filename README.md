@@ -29,6 +29,10 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 `GET /toolbox-inventory`、`GET /drying-references/felt` 查看库存及初始参考。 `POST /lining-runs` 开工，在子路径 `/sensor-packets` 上传、`/separation` 计算、`/reweighs` 复称，`/refit` 发回配。用 `GET /jobs/{id}` 看模型，`GET /lining-runs/{code}` 查随工案卷。
 
+### 同炉毡衬配对
+
+一炉毡衬盒的曲线没有盒号，但每个盒都记了干态皮重和进出炉毛重。`POST /furnace-batches` 收包：同一材质的台架参考用 FastICA 估出曲线首尾的总残水（面层与芯层相加），再与各盒的进炉残水、出炉残水配对，一盒一线。配对距离不超过 1 g 且明显优于次选时推荐盒号；重量接近（次选差距不足 0.2 g）或没有合格盒时留空，并记录缘由 `ambiguous_weights`、`no_unclaimed_box` 或 `no_box_within_tolerance`。留空的曲线要等义工 `POST /furnace-batches/{code}/claims` 认领并指定盒号，认领后才按曲线尾段峰值判 `dry`/`hold`；推荐曲线由义工按推荐盒号确认后同样判干湿。每次认领都会把余下未认领的曲线与未认领的盒重新配对；同一炉次内一条曲线和一个盒各自只能被认领一次，两站并发只允许一方成功。`GET /furnace-batches/{code}` 返回推荐、留空缘由、认领和曲线首尾残水，`GET /furnace-batches` 列出炉次。
+
 | 组件 | 职责 |
 |---|---|
 | Python 3.12 / FastAPI | 内衬、复重和夹装放行 |
@@ -41,7 +45,7 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 ## 模型
 
-在同一材质的参考批上对白化三通道做 FastICA，取与独立内芯参考称量绝对相关最大的成分，并将其线性映射到残水克数。参考不足、秩不够、内芯成分相关过低时拒绝推算。目标包最后三点最大残水预估不超过 1.2 g 才建议通过。复重要求两次差距不超过 0.3 g 且高读数减干皮重不超过 1.5 g。当前曲线、分层和秤单同包，另签闩号。旧包保留追溯。材质和秤复核枚举见 `backend/domain/contracts.py` 与迁移 010/030。MIT License，见 [LICENSE](LICENSE)。
+在同一材质的参考批上对白化三通道做 FastICA，取与独立内芯参考称量绝对相关最大的成分，并将其线性映射到残水克数。参考不足、秩不够、内芯成分相关过低时拒绝推算。目标包最后三点最大残水预估不超过 1.2 g 才建议通过。同炉配对另用面层与芯层各自的独立成分求和得到曲线首尾总残水；尾段三点最大总残水不超过 1.2 g 才判干。复重要求两次差距不超过 0.3 g 且高读数减干皮重不超过 1.5 g。当前曲线、分层和秤单同包，另签闩号。旧包保留追溯。材质和秤复核枚举见 `backend/domain/contracts.py` 与迁移 010/030。MIT License，见 [LICENSE](LICENSE)。
 
 ## 目录结构
 
@@ -60,6 +64,8 @@ docker compose exec -T backend python -m scripts.seed_demo
 │   │   ├── sensor_packets.py   接收三通道干燥测量数据
 │   │   ├── component_model.py  把干燥曲线拆成各层的分量
 │   │   ├── reweigh_slips.py    登记现场复称及签条
+│   │   ├── furnace_pairing.py  同炉毡衬盒的无盒号曲线估残水、配对和义工认领
+│   │   ├── furnace_routes.py   炉次收包、查询与认领接口
 │   │   ├── toolbox_repair.py   核对内衬几何与测量后登记重新装箱
 │   │   ├── tasks.py            为 worker 注册本项目的异步任务
 │   │   └── seed.py             准备业务演示数据

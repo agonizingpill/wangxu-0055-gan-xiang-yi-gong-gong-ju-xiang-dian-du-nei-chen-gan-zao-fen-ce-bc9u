@@ -75,3 +75,28 @@ class RefitInput(Input):
     drying_job: int = Field(gt=0)
     reweigh: int = Field(gt=0)
     latch_ref: Code
+
+
+class FurnaceBoxInput(Input):
+    box: Code
+    tare_g: Weight
+    gross_in_g: Weight
+    gross_out_g: Weight
+
+
+class FurnaceCurveInput(Input):
+    export_ref: Code
+    samples: list[Signal] = Field(min_length=9, max_length=120)
+
+
+class FurnaceBatchInput(Input):
+    code: Code
+    material: Material
+    station_ref: Code
+    boxes: list[FurnaceBoxInput] = Field(min_length=1, max_length=40)
+    curves: list[FurnaceCurveInput] = Field(min_length=1, max_length=40)
+
+
+class FurnaceClaimInput(Input):
+    curve: int = Field(gt=0)
+    box: Code
